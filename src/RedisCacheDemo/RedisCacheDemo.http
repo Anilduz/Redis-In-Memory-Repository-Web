@@ -1,13 +1,34 @@
 @host = http://localhost:5000
 
-### First call: source = database (~300 ms)
-GET {{host}}/products/1
+### Cache-aside: first call source = database (~200 ms), then cache
+GET {{host}}/aside/products/1
 
-### Second call: source = cache (~1 ms)
-GET {{host}}/products/1
+### HybridCache: L1 hit after the first call (well under 1 ms)
+GET {{host}}/hybrid/products/1
 
-### Update evicts the cache entry
+### Output cache: look at the X-Cache header (MISS / HIT)
+GET {{host}}/output/products/1
+
+### Update the database and invalidate every strategy (and other instances' L1)
 PUT {{host}}/products/1
 Content-Type: application/json
 
 { "name": "Mechanical keyboard (TR layout)", "price": 2699 }
+
+### Evict one product from every cache
+DELETE {{host}}/cache/products/1
+
+### Stampede: 100 concurrent reads of a cold key
+POST {{host}}/stampede/aside?requests=100
+
+###
+POST {{host}}/stampede/hybrid?requests=100
+
+### Hit/miss/database reads per strategy
+GET {{host}}/stats
+
+### Reset the /stats counters
+POST {{host}}/stats/reset
+
+### Prometheus scrape endpoint
+GET {{host}}/metrics
