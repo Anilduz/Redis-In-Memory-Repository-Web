@@ -14,6 +14,8 @@ prove what each one does under concurrency and across several instances:
 | `GET /hybrid/products/{id}` | Two-level cache | `HybridCache` (in-process L1, Redis L2) |
 | `GET /output/products/{id}` | Response cache | Output caching with the Redis store |
 
+🇹🇷 [Türkçe açıklama](#türkçe)
+
 Products are stored in SQLite through EF Core, with an extra 200 ms per read so a miss is easy to see.
 
 ```bash
@@ -216,6 +218,50 @@ src/RedisCacheDemo/
   CacheMetrics.cs                System.Diagnostics.Metrics instruments
 tests/RedisCacheDemo.Tests/      in-memory, stampede and Testcontainers suites
 load/                            k6 script and Prometheus config
+```
+
+## Türkçe
+
+**RedisCacheDemo**, aynı ASP.NET Core endpoint'ini Redis ile cache'lemenin üç farklı yolunu yan yana gösterir. Her yaklaşımın eşzamanlı istekler altında ve birden fazla instance'ta nasıl davrandığını testlerle kanıtlar.
+
+- `GET /aside/products/{id}`: **Cache-aside**, `IDistributedCache` + Redis.
+- `GET /hybrid/products/{id}`: **İki seviyeli cache**, `HybridCache` (process içi L1, Redis L2).
+- `GET /output/products/{id}`: **Response cache**, Redis store'lu output caching.
+
+Ürünler EF Core ile SQLite'ta tutulur; cache miss'i kolayca görmek için her okumaya yapay olarak 200 ms eklenir.
+
+### Öne çıkanlar
+
+- **Invalidation**: `PUT /products/{id}` veritabanını günceller, üç stratejinin cache'ini de temizler ve Redis pub/sub ile diğer instance'lara haber verir. Bu son adım olmazsa diğer instance kendi bellekteki (L1) eski kopyasından cevap vermeye devam eder; iki durum için de test var.
+- **Stampede karşılaştırması**: `POST /stampede/{strategy}` soğuk bir anahtara 100 eşzamanlı istek atar. Cache-aside'da veritabanına 100 kez gidilirken HybridCache ve output cache'te yalnızca 1 kez gidilir.
+- **Ölçümler**: README'deki k6 yük testi ve gecikme sonuçları, farklı stratejileri göreli olarak kıyaslamak içindir (tek makinede ölçüldü).
+- **Metrikler**: `cache.lookups`, `cache.lookup.duration`, `cache.database.reads` OpenTelemetry ile dışa aktarılır; `/metrics` üzerinden Prometheus okuyabilir.
+- Redis bağlantısı boş bırakılırsa uygulama Redis olmadan (bellek içi store'larla, tek instance) çalışır.
+
+Kısaca: tam kontrol ve HTTP dışı kullanım için cache-aside, sık okunan servis yolları için HybridCache, herkese aynı dönen GET yanıtları için output cache uygun.
+
+### Çalıştırma
+
+```bash
+docker compose up -d
+dotnet run --project src/RedisCacheDemo --urls http://localhost:5000
+```
+
+İstekleri denemek için `src/RedisCacheDemo/RedisCacheDemo.http` dosyasını kullanabilirsiniz. Prometheus'u da açmak için `docker compose --profile monitoring up -d`.
+
+### Testler
+
+```bash
+dotnet test
+```
+
+31 test gerçek HTTP pipeline'ı (`WebApplicationFactory`) üzerinden koşar: bellek içi senaryolar, stampede testleri ve Testcontainers ile gerçek Redis'i paylaşan iki uygulama instance'ı (Docker gerekir).
+
+### Yük testi
+
+```bash
+dotnet run -c Release --project src/RedisCacheDemo --urls http://localhost:5000
+k6 run -e STRATEGY=hybrid load/strategies.js
 ```
 
 ## License
