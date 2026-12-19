@@ -1,0 +1,13 @@
+@host = http://localhost:5000
+
+### First call: source = database (~300 ms)
+GET {{host}}/products/1
+
+### Second call: source = cache (~1 ms)
+GET {{host}}/products/1
+
+### Update evicts the cache entry
+PUT {{host}}/products/1
+Content-Type: application/json
+
+{ "name": "Mechanical keyboard (TR layout)", "price": 2699 }
