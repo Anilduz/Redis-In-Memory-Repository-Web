@@ -2,3 +2,17 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  # Optional: watch the cache counters scraped from /metrics.
+  #   docker compose --profile monitoring up -d   →  http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    ports: ["9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./load/prometheus.yml:/etc/prometheus/prometheus.yml:ro
